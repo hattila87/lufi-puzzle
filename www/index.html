@@ -1,0 +1,2542 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0f2942">
+  <title>Lufi-Emelő — 2D Fizikai Puzzle</title>
+  <style>
+    :root {
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+      --glass-bg: rgba(15, 35, 62, 0.72);
+      --glass-border: rgba(255, 255, 255, 0.24);
+      --accent: #38bdf8;
+      --gold: #fbbf24;
+      --emerald: #34d399;
+      --danger: #f87171;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      position: fixed;
+      inset: 0;
+      overscroll-behavior: none;
+      overscroll-behavior-y: none;
+      overscroll-behavior-x: none;
+      touch-action: none;
+      background: #0f2942;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #f8fafc;
+    }
+
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+
+    /* Felső HUD sáv — biztonságos margókkal és min. 48x48 px gombokkal */
+    #hud {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: calc(8px + var(--safe-top)) calc(10px + var(--safe-right)) 8px calc(10px + var(--safe-left));
+      pointer-events: none;
+    }
+
+    .hud-info {
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-height: 48px;
+      padding: 6px 12px;
+      border-radius: 14px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+      max-width: calc(100vw - 188px);
+    }
+
+    .hud-level-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    #hud-level-num {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--gold);
+      white-space: nowrap;
+    }
+
+    .balloon-dots {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .b-dot {
+      width: 10px;
+      height: 12px;
+      border-radius: 50% 50% 46% 46%;
+      display: inline-block;
+      transition: transform 0.2s ease, opacity 0.2s ease;
+      box-shadow: inset -2px -2px 3px rgba(0,0,0,0.25);
+    }
+    .b-dot.left { background: #ef4444; }
+    .b-dot.right { background: #3b82f6; }
+    .b-dot.popped { opacity: 0.22; transform: scale(0.7); filter: grayscale(1); }
+
+    #hud-level-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #ffffff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.25;
+    }
+
+    .hud-controls {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    /* Legalább 48x48 px érintési felület minden kezelőgombnak */
+    .hud-btn {
+      min-width: 48px;
+      min-height: 48px;
+      width: 50px;
+      height: 50px;
+      padding: 0;
+      border: 1px solid var(--glass-border);
+      border-radius: 14px;
+      background: var(--glass-bg);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: none;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24);
+      transition: transform 0.1s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .hud-btn:active,
+    .hud-btn.pressed {
+      transform: scale(0.92);
+      background: rgba(56, 189, 248, 0.35);
+      border-color: rgba(255, 255, 255, 0.55);
+    }
+
+    .hud-btn.muted {
+      color: #fca5a5;
+      border-color: rgba(248, 113, 113, 0.5);
+    }
+
+    .hud-btn.pulse-hint {
+      animation: btnPulse 1.1s ease-in-out infinite;
+      border-color: var(--gold);
+    }
+
+    @keyframes btnPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.65); }
+      50% { box-shadow: 0 0 0 8px rgba(251, 191, 36, 0); }
+    }
+
+    .hud-btn svg {
+      width: 24px;
+      height: 24px;
+      pointer-events: none;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* Alsó tipp sáv */
+    #hint-banner {
+      position: fixed;
+      left: 50%;
+      bottom: calc(10px + var(--safe-bottom));
+      transform: translateX(-50%);
+      z-index: 9;
+      max-width: min(92vw, 420px);
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(15, 35, 62, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: #e2e8f0;
+      font-size: 13px;
+      font-weight: 600;
+      text-align: center;
+      pointer-events: none;
+      transition: opacity 0.3s ease, transform 0.3s ease;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+    }
+
+    #hint-banner.hidden {
+      opacity: 0;
+      transform: translate(-50%, 12px);
+    }
+
+    /* Modális panelek (Pályaválasztó & Győzelem) */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(7, 19, 36, 0.62);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      opacity: 1;
+      transition: opacity 0.2s ease;
+      touch-action: none;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .modal-card {
+      width: min(94vw, 390px);
+      max-height: calc(100dvh - 28px);
+      display: flex;
+      flex-direction: column;
+      background: linear-gradient(160deg, rgba(22, 49, 84, 0.97), rgba(12, 29, 54, 0.99));
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      border-radius: 24px;
+      padding: 18px 16px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.48);
+      text-align: center;
+      transform: scale(1);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .overlay.hidden .modal-card {
+      transform: scale(0.92);
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .modal-title-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .modal-title {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .levels-progress {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--gold);
+    }
+
+    .modal-sub {
+      margin: 6px 0 18px;
+      font-size: 14px;
+      color: #cbd5e1;
+      line-height: 1.4;
+    }
+
+    /* Szűrő gombok (1-50, 51-100, 101-150, 151-200, Teljesítetlenek) */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .filter-btn {
+      min-height: 40px;
+      min-width: 58px;
+      flex: 1 1 auto;
+      padding: 6px 10px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      touch-action: none;
+      transition: transform 0.1s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .filter-btn:active,
+    .filter-btn.pressed {
+      transform: scale(0.95);
+    }
+
+    .filter-btn.active {
+      background: rgba(56, 189, 248, 0.28);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .filter-btn.unsolved-chip.active {
+      background: rgba(251, 191, 36, 0.24);
+      border-color: var(--gold);
+      color: #fef08a;
+    }
+
+    /* 5x5 rács — minden csempe legalább 48x48 px érintési felület */
+    .level-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(48px, 1fr));
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .level-tile {
+      position: relative;
+      min-width: 48px;
+      min-height: 50px;
+      padding: 4px 2px;
+      border-radius: 13px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-top-width: 3px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #ffffff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+      cursor: pointer;
+      touch-action: none;
+      transition: transform 0.1s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .level-tile:active,
+    .level-tile.pressed {
+      transform: scale(0.93);
+    }
+
+    .level-tile.tier-1 { border-top-color: #38bdf8; }
+    .level-tile.tier-2 { border-top-color: #34d399; }
+    .level-tile.tier-3 { border-top-color: #fbbf24; }
+    .level-tile.tier-4 { border-top-color: #fb923c; }
+    .level-tile.tier-5 { border-top-color: #f472b6; }
+
+    .level-tile.done {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: rgba(52, 211, 153, 0.45);
+    }
+
+    .level-tile.active {
+      background: rgba(56, 189, 248, 0.32);
+      border-color: #ffffff;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.55);
+    }
+
+    .tile-num {
+      font-size: 15px;
+      font-weight: 800;
+      line-height: 1.1;
+    }
+
+    .tile-star {
+      font-size: 11px;
+      line-height: 1;
+      color: var(--gold);
+      opacity: 0.22;
+    }
+
+    .level-tile.done .tile-star {
+      opacity: 1;
+    }
+
+    .empty-state {
+      grid-column: 1 / -1;
+      padding: 26px 12px;
+      border-radius: 14px;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      color: #a7f3d0;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .pager-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 2px;
+    }
+
+    .pager-btn {
+      min-width: 84px;
+      min-height: 48px;
+      padding: 0 12px;
+      border-radius: 13px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.1);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      touch-action: none;
+    }
+
+    .pager-btn:disabled {
+      opacity: 0.35;
+      pointer-events: none;
+    }
+
+    .pager-info {
+      font-size: 12px;
+      font-weight: 700;
+      color: #cbd5e1;
+      line-height: 1.3;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      margin-top: 8px;
+    }
+
+    .action-btn {
+      min-width: 48px;
+      min-height: 50px;
+      padding: 0 18px;
+      border-radius: 15px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      touch-action: none;
+      flex: 1;
+      transition: transform 0.1s ease, filter 0.15s ease;
+    }
+
+    .action-btn:active {
+      transform: scale(0.95);
+    }
+
+    .action-btn.primary {
+      background: linear-gradient(135deg, #10b981, #059669);
+      border-color: rgba(167, 243, 208, 0.55);
+      box-shadow: 0 6px 18px rgba(16, 185, 129, 0.35);
+    }
+
+    .win-trophy {
+      font-size: 46px;
+      line-height: 1;
+      margin-bottom: 8px;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas" aria-label="Lufi-Emelő fizikai puzzle játék"></canvas>
+
+  <!-- Felső kezelőfelület -->
+  <header id="hud">
+    <div class="hud-info" aria-live="polite">
+      <div class="hud-level-row">
+        <span id="hud-level-num">1 / 4</span>
+        <span class="balloon-dots" aria-label="Aktív lufik">
+          <span id="dot-left" class="b-dot left"></span>
+          <span id="dot-right" class="b-dot right"></span>
+        </span>
+      </div>
+      <div id="hud-level-title">Első Felszállás</div>
+    </div>
+
+    <div class="hud-controls">
+      <button id="btn-levels" class="hud-btn" type="button" aria-label="Pályaválasztó" title="Pályaválasztó">
+        <svg viewBox="0 0 24 24">
+          <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+          <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+          <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+          <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+        </svg>
+      </button>
+
+      <button id="btn-restart" class="hud-btn" type="button" aria-label="Újrakezdés (R)" title="Újrakezdés (R)">
+        <svg viewBox="0 0 24 24">
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+          <path d="M3 3v5h5"></path>
+        </svg>
+      </button>
+
+      <button id="btn-mute" class="hud-btn" type="button" aria-label="Némítás" aria-pressed="false" title="Némítás (M)">
+        <svg id="icon-sound-on" viewBox="0 0 24 24">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        </svg>
+        <svg id="icon-sound-off" viewBox="0 0 24 24" style="display:none;">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <line x1="23" y1="9" x2="17" y2="15"></line>
+          <line x1="17" y1="9" x2="23" y2="15"></line>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <div id="hint-banner">Koppints egy lufira a kipukkasztásához!</div>
+
+  <!-- Pályaválasztó ablak (szűrők + lapozás 200 pályához) -->
+  <div id="modal-levels" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="levels-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <h2 id="levels-title" class="modal-title">Pályaválasztó</h2>
+          <span id="levels-progress" class="levels-progress">0 / 200 teljesítve ★</span>
+        </div>
+        <button id="btn-close-levels" class="hud-btn" type="button" aria-label="Bezárás">
+          <svg viewBox="0 0 24 24">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div id="filter-bar" class="filter-bar" role="tablist" aria-label="Pályaszűrők"></div>
+      <div id="level-grid" class="level-grid"></div>
+      <div class="pager-bar">
+        <button id="btn-page-prev" class="pager-btn" type="button">◀ Előző</button>
+        <div id="pager-info" class="pager-info">1 / 2 oldal</div>
+        <button id="btn-page-next" class="pager-btn" type="button">Következő ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pálya teljesítve ablak -->
+  <div id="modal-win" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="win-title">
+    <div class="modal-card">
+      <span class="win-trophy" aria-hidden="true">🎈🏆</span>
+      <h2 id="win-title" class="modal-title">Pálya teljesítve!</h2>
+      <p id="win-sub" class="modal-sub">Ügyesen eljuttattad a pilótát a célzónába!</p>
+      <div class="modal-actions">
+        <button id="btn-win-replay" class="action-btn" type="button">Újra</button>
+        <button id="btn-win-next" class="action-btn primary" type="button">Következő →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Offline / file:// fallback pályacsomag (200 pálya) -->
+  <script src="./levels/levels.js"></script>
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 1. MOBIL BÖNGÉSZŐ VÉDELEM (görgetés, nagyítás, szövegkijelölés tiltása)
+      // =========================================================================
+      const preventDefaultEvt = (e) => {
+        if (e.cancelable) e.preventDefault();
+      };
+      document.addEventListener('touchmove', preventDefaultEvt, { passive: false });
+      document.addEventListener('gesturestart', preventDefaultEvt, { passive: false });
+      document.addEventListener('gesturechange', preventDefaultEvt, { passive: false });
+      document.addEventListener('gestureend', preventDefaultEvt, { passive: false });
+      document.addEventListener('contextmenu', preventDefaultEvt);
+      document.addEventListener('selectstart', preventDefaultEvt);
+
+      // Késésmentes pointerdown + touchstart kompatibilis gombkezelő
+      function bindInstantPress(el, handler) {
+        let lastFire = 0;
+        const trigger = (e) => {
+          const now = performance.now();
+          if (now - lastFire < 80) return;
+          lastFire = now;
+          if (e.cancelable) e.preventDefault();
+          audio.unlock();
+          el.classList.add('pressed');
+          setTimeout(() => el.classList.remove('pressed'), 110);
+          handler(e);
+        };
+
+        if ('PointerEvent' in window) {
+          el.addEventListener('pointerdown', trigger, { passive: false });
+          // Régebbi mobil WebView-k touchstart késleltetésének megelőzése
+          el.addEventListener('touchstart', (e) => {
+            if (e.cancelable) e.preventDefault();
+          }, { passive: false });
+        } else {
+          el.addEventListener('touchstart', trigger, { passive: false });
+          el.addEventListener('mousedown', trigger);
+        }
+
+        // Billentyűzetes hozzáférhetőség
+        el.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            trigger(e);
+          }
+        });
+      }
+
+      // =========================================================================
+      // 2. WEB AUDIO API HANGMOTOR (külső fájlok nélkül)
+      // =========================================================================
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+          try {
+            this.muted = localStorage.getItem('lufi_puzzle_muted') === '1';
+          } catch (_) {}
+        }
+
+        unlock() {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          if (!this.ctx) {
+            this.ctx = new AudioCtx();
+          }
+          if (this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+
+        setMuted(val) {
+          this.muted = !!val;
+          try {
+            localStorage.setItem('lufi_puzzle_muted', this.muted ? '1' : '0');
+          } catch (_) {}
+        }
+
+        playPop(pitchMult = 1) {
+          if (this.muted) return;
+          this.unlock();
+          if (!this.ctx) return;
+          const t = this.ctx.currentTime;
+
+          // Roppanó zajimpulzus (latex pukkanás)
+          const bufLen = Math.floor(this.ctx.sampleRate * 0.085);
+          const buf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < bufLen; i++) {
+            const env = Math.pow(1 - i / bufLen, 2.4);
+            data[i] = (Math.random() * 2 - 1) * env;
+          }
+          const noise = this.ctx.createBufferSource();
+          noise.buffer = buf;
+
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(1400 * pitchMult, t);
+          filter.Q.setValueAtTime(1.1, t);
+
+          const nGain = this.ctx.createGain();
+          nGain.gain.setValueAtTime(0.55, t);
+          nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+
+          noise.connect(filter);
+          filter.connect(nGain);
+          nGain.connect(this.ctx.destination);
+          noise.start(t);
+
+          // Mélyebb pukkanó "thump"
+          const osc = this.ctx.createOscillator();
+          const oGain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(480 * pitchMult, t);
+          osc.frequency.exponentialRampToValueAtTime(85, t + 0.075);
+          oGain.gain.setValueAtTime(0.36, t);
+          oGain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+
+          osc.connect(oGain);
+          oGain.connect(this.ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.085);
+        }
+
+        playAttach() {
+          if (this.muted) return;
+          this.unlock();
+          if (!this.ctx) return;
+          const t = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(280, t);
+          osc.frequency.exponentialRampToValueAtTime(640, t + 0.14);
+          gain.gain.setValueAtTime(0.24, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.19);
+        }
+
+        playThud(intensity = 0.5) {
+          if (this.muted) return;
+          this.unlock();
+          if (!this.ctx) return;
+          const t = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(140, t);
+          osc.frequency.exponentialRampToValueAtTime(48, t + 0.11);
+          const vol = Math.min(0.32, Math.max(0.05, intensity * 0.25));
+          gain.gain.setValueAtTime(vol, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.13);
+        }
+
+        playSwitch() {
+          if (this.muted) return;
+          this.unlock();
+          if (!this.ctx) return;
+          const t = this.ctx.currentTime;
+          [523.25, 783.99].forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            const st = t + idx * 0.085;
+            osc.frequency.setValueAtTime(freq, st);
+            gain.gain.setValueAtTime(0.22, st);
+            gain.gain.exponentialRampToValueAtTime(0.001, st + 0.22);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(st);
+            osc.stop(st + 0.24);
+          });
+        }
+
+        playFail() {
+          if (this.muted) return;
+          this.unlock();
+          if (!this.ctx) return;
+          const t = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(300, t);
+          osc.frequency.exponentialRampToValueAtTime(90, t + 0.28);
+          gain.gain.setValueAtTime(0.16, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.32);
+        }
+
+        playWin() {
+          if (this.muted) return;
+          this.unlock();
+          if (!this.ctx) return;
+          const t = this.ctx.currentTime;
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            const st = t + idx * 0.09;
+            osc.frequency.setValueAtTime(freq, st);
+            gain.gain.setValueAtTime(0.24, st);
+            gain.gain.exponentialRampToValueAtTime(0.001, st + 0.32);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(st);
+            osc.stop(st + 0.35);
+          });
+        }
+
+        playClick() {
+          if (this.muted) return;
+          this.unlock();
+          if (!this.ctx) return;
+          const t = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(620, t);
+          osc.frequency.exponentialRampToValueAtTime(420, t + 0.035);
+          gain.gain.setValueAtTime(0.12, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.045);
+        }
+      }
+
+      const audio = new SoundEngine();
+
+      // =========================================================================
+      // 3. VILÁG & FIZIKAI KONSTANSOK (álló 9:15 logikai arány)
+      // =========================================================================
+      const WORLD_W = 450;
+      const WORLD_H = 740;
+      const FIXED_DT = 1 / 120;
+
+      const GRAVITY = 380;
+      const LIFT_PER_BALLOON = 278; // 2 lufi -> nettó -176 (emelkedés), 1 lufi -> nettó +102 (lassú süllyedés)
+      const SINGLE_BALLOON_DRIFT = 46; // enyhe oldalirányú húzás 1 lufinál
+      const DRAG_X = 1.25;
+      const DRAG_Y = 1.45;
+      const PLAYER_R = 18;
+      const BALLOON_R = 22;
+      const BALLOON_HIT_R = 48; // nagyvonalú mobil érintési sugár
+
+      // =========================================================================
+      // 4. BEÉPÍTETT TARTALÉK PÁLYÁK (4 kézzel tervezett pálya — vészhelyzeti fallback)
+      //    Elsődleges forrás: ./levels/levels.json (Capacitor/HTTP) vagy ./levels/levels.js (offline)
+      // =========================================================================
+      const FALLBACK_LEVELS = [
+        {
+          id: 1,
+          name: 'Első Felszállás',
+          hint: 'A 2 lufi felemel! A jobb oldalon koppints 1 lufira, hogy a célba süllyedj.',
+          start: { x: 92, y: 650 },
+          goal: { x: 380, y: 425, r: 46 },
+          platforms: [
+            { x: 295, y: 525, w: 155, h: 20 }
+          ],
+          ramps: [
+            { x1: 6, y1: 390, x2: 235, y2: 245, r: 10 }
+          ],
+          winds: [
+            { x: 185, y: 45, w: 255, h: 245, fx: 175, fy: 0 }
+          ],
+          spikes: [
+            { x: 245, y: 0, w: 205, h: 26, dir: 'down' }
+          ],
+          spares: [],
+          crates: [],
+          switches: [],
+          gates: []
+        },
+        {
+          id: 2,
+          name: 'Szélcsatorna',
+          hint: 'Pukkassz ki 1 lufit a süllyedéshez, majd kapd el a zöld tartalék lufit!',
+          start: { x: 95, y: 340 },
+          goal: { x: 345, y: 135, r: 46 },
+          platforms: [
+            { x: 210, y: 0, w: 24, h: 485 }      // Középső elválasztó fal
+          ],
+          ramps: [
+            { x1: 446, y1: 395, x2: 360, y2: 335, r: 9 }
+          ],
+          winds: [
+            { x: 10, y: 505, w: 385, h: 225, fx: 265, fy: 0 }
+          ],
+          spikes: [
+            { x: 234, y: 0, w: 48, h: 24, dir: 'down' }
+          ],
+          spares: [
+            { x: 392, y: 688, r: 38 }
+          ],
+          crates: [],
+          switches: [],
+          gates: []
+        },
+        {
+          id: 3,
+          name: 'Híd a tüskék felett',
+          hint: 'Pukkasszd ki az arany lufit, hogy a láda befedje a tüskéket!',
+          start: { x: 74, y: 295 },
+          goal: { x: 382, y: 135, r: 46 },
+          platforms: [
+            { x: 145, y: 0, w: 22, h: 495 }      // Függő fal
+          ],
+          ramps: [
+            { x1: 112, y1: 736, x2: 176, y2: 694, r: 8 } // Sima felhajtó a láda-hídra
+          ],
+          winds: [
+            { x: 8, y: 508, w: 385, h: 222, fx: 275, fy: 0 }
+          ],
+          spikes: [
+            { x: 174, y: 714, w: 132, h: 26, dir: 'up', coverable: true }
+          ],
+          spares: [
+            { x: 394, y: 668, r: 38 }
+          ],
+          crates: [
+            {
+              x: 174, y: 350, w: 132, h: 24,
+              stopY: 690, // Pontosan a tüskék tetejére fekszik fel
+              balloonOffset: { x: 66, y: -64 },
+              coversSpikes: true
+            }
+          ],
+          switches: [],
+          gates: []
+        },
+        {
+          id: 4,
+          name: 'Kapcsoló és Szél',
+          hint: 'Pukkasszd ki az arany lufit a kapu nyitásához, és kerüld el a középső tüskéket!',
+          start: { x: 72, y: 462 },
+          goal: { x: 386, y: 120, r: 46 },
+          platforms: [
+            { x: 0, y: 0, w: 162, h: 74 },       // Bal felső terelő tető (védi a tüskék magasságát)
+            { x: 0, y: 495, w: 140, h: 18 },     // Indító polc a kapcsolókamra felett
+            { x: 140, y: 235, w: 22, h: 505 },   // Bal elválasztó fal
+            { x: 300, y: 0, w: 22, h: 510 }      // Jobb függő fal
+          ],
+          ramps: [],
+          winds: [
+            { x: 10, y: 74, w: 275, h: 160, fx: 260, fy: 0 },
+            { x: 162, y: 525, w: 255, h: 205, fx: 270, fy: 0 }
+          ],
+          spikes: [
+            { x: 174, y: 0, w: 118, h: 26, dir: 'down' }
+          ],
+          spares: [
+            { x: 392, y: 684, r: 38 }
+          ],
+          crates: [
+            {
+              x: 38, y: 604, w: 64, h: 34,
+              stopY: 694, // A kapcsolóra esik
+              balloonOffset: { x: 32, y: -56 },
+              isWeight: true
+            }
+          ],
+          switches: [
+            { id: 'sw1', x: 32, y: 724, w: 76, h: 16, gateId: 'g1' }
+          ],
+          gates: [
+            { id: 'g1', x: 322, y: 236, w: 128, h: 22 }
+          ]
+        }
+      ];
+
+      let LEVELS = FALLBACK_LEVELS.slice();
+
+      async function loadLevelPack() {
+        const urls = ['./levels/levels.json', '../levels/levels.json'];
+        for (const url of urls) {
+          try {
+            const resp = await fetch(url, { cache: 'no-cache' });
+            if (resp.ok) {
+              const data = await resp.json();
+              const arr = Array.isArray(data) ? data : data && data.levels;
+              if (Array.isArray(arr) && arr.length > 0) {
+                LEVELS = arr;
+                return 'json';
+              }
+            }
+          } catch (_) {
+            // file:// vagy offline WebView esetén folytatjuk a fallbackre
+          }
+        }
+
+        if (window.LUFI_LEVEL_PACK && Array.isArray(window.LUFI_LEVEL_PACK.levels) && window.LUFI_LEVEL_PACK.levels.length > 0) {
+          LEVELS = window.LUFI_LEVEL_PACK.levels;
+          return 'js-fallback';
+        }
+
+        LEVELS = FALLBACK_LEVELS.slice();
+        return 'embedded-fallback';
+      }
+
+      // =========================================================================
+      // 5. CANVAS & RESZPONZÍV DPR MÉRETEZÉS (torzításmentes álló kitöltés)
+      // =========================================================================
+      const canvas = document.getElementById('game-canvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+      const hudEl = document.getElementById('hud');
+      const hintEl = document.getElementById('hint-banner');
+      const levelNumEl = document.getElementById('hud-level-num');
+      const levelTitleEl = document.getElementById('hud-level-title');
+      const dotLeftEl = document.getElementById('dot-left');
+      const dotRightEl = document.getElementById('dot-right');
+      const btnLevels = document.getElementById('btn-levels');
+      const btnRestart = document.getElementById('btn-restart');
+      const btnMute = document.getElementById('btn-mute');
+      const iconSoundOn = document.getElementById('icon-sound-on');
+      const iconSoundOff = document.getElementById('icon-sound-off');
+      const modalLevels = document.getElementById('modal-levels');
+      const btnCloseLevels = document.getElementById('btn-close-levels');
+      const levelsProgressEl = document.getElementById('levels-progress');
+      const filterBarEl = document.getElementById('filter-bar');
+      const levelGridEl = document.getElementById('level-grid');
+      const btnPagePrev = document.getElementById('btn-page-prev');
+      const btnPageNext = document.getElementById('btn-page-next');
+      const pagerInfoEl = document.getElementById('pager-info');
+      const modalWin = document.getElementById('modal-win');
+      const winTitleEl = document.getElementById('win-title');
+      const winSubEl = document.getElementById('win-sub');
+      const btnWinReplay = document.getElementById('btn-win-replay');
+      const btnWinNext = document.getElementById('btn-win-next');
+
+      const view = {
+        w: window.innerWidth,
+        h: window.innerHeight,
+        dpr: 1,
+        scale: 1,
+        offsetX: 0,
+        offsetY: 0,
+        hudBottom: 68
+      };
+
+      function resizeCanvas() {
+        const vv = window.visualViewport;
+        const cssW = Math.max(1, Math.round(vv ? vv.width : window.innerWidth));
+        const cssH = Math.max(1, Math.round(vv ? vv.height : window.innerHeight));
+        const dpr = Math.min(window.devicePixelRatio || 1, 3);
+
+        view.w = cssW;
+        view.h = cssH;
+        view.dpr = dpr;
+
+        canvas.width = Math.round(cssW * dpr);
+        canvas.height = Math.round(cssH * dpr);
+
+        // HUD alsó szélének pontos mérése, hogy a pálya ne csússzon a gombok alá
+        const hudRect = hudEl.getBoundingClientRect();
+        const topMargin = Math.max(60, Math.ceil(hudRect.bottom) + 4);
+        const bottomMargin = 10;
+        const sideMargin = 6;
+        view.hudBottom = topMargin;
+
+        const availW = Math.max(100, cssW - sideMargin * 2);
+        const availH = Math.max(100, cssH - topMargin - bottomMargin);
+
+        // Aránytorzítás nélküli egyenletes skálázás
+        const scale = Math.min(availW / WORLD_W, availH / WORLD_H);
+        view.scale = scale;
+        view.offsetX = (cssW - WORLD_W * scale) * 0.5;
+        view.offsetY = topMargin + (availH - WORLD_H * scale) * 0.5;
+      }
+
+      function screenToWorld(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        const sx = clientX - rect.left;
+        const sy = clientY - rect.top;
+        return {
+          x: (sx - view.offsetX) / view.scale,
+          y: (sy - view.offsetY) / view.scale
+        };
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 80));
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', resizeCanvas);
+      }
+
+      // =========================================================================
+      // 6. JÁTÉKÁLLAPOT
+      // =========================================================================
+      let currentLevelIdx = 0;
+      const completedLevels = new Set();
+      try {
+        const saved = JSON.parse(localStorage.getItem('lufi_puzzle_done') || '[]');
+        if (Array.isArray(saved)) saved.forEach((id) => completedLevels.add(id));
+      } catch (_) {}
+
+      const clouds = Array.from({ length: 7 }, (_, i) => ({
+        x: Math.random() * 600,
+        y: 40 + i * 105 + Math.random() * 35,
+        r: 26 + Math.random() * 34,
+        speed: 7 + Math.random() * 11,
+        alpha: 0.28 + Math.random() * 0.3
+      }));
+
+      let state = null;
+      let animTime = 0;
+
+      function saveProgress() {
+        try {
+          localStorage.setItem('lufi_puzzle_done', JSON.stringify([...completedLevels]));
+          localStorage.setItem('lufi_puzzle_current', String(currentLevelIdx));
+        } catch (_) {}
+      }
+
+      function loadSavedLevelIndex() {
+        try {
+          const raw = Number(localStorage.getItem('lufi_puzzle_current'));
+          if (Number.isInteger(raw) && raw >= 0 && raw < LEVELS.length) return raw;
+        } catch (_) {}
+        return 0;
+      }
+
+      function createPlayerBalloon(side, px, py) {
+        return {
+          side, // -1 bal (piros), +1 jobb (kék)
+          x: px + side * 26,
+          y: py - 56,
+          vx: 0,
+          vy: 0,
+          color: side < 0 ? '#ef4444' : '#3b82f6',
+          highlight: side < 0 ? '#fecaca' : '#bfdbfe',
+          wobblePhase: Math.random() * Math.PI * 2
+        };
+      }
+
+      function loadLevel(idx) {
+        currentLevelIdx = (idx + LEVELS.length) % LEVELS.length;
+        saveProgress();
+        const def = LEVELS[currentLevelIdx];
+
+        const px = def.start.x;
+        const py = def.start.y;
+
+        state = {
+          def,
+          status: 'playing', // 'playing' | 'won' | 'failed'
+          failTimer: 0,
+          stuckTimer: 0,
+          winTimer: 0,
+          shake: 0,
+          player: {
+            x: px,
+            y: py,
+            vx: 0,
+            vy: 0,
+            r: PLAYER_R,
+            tilt: 0,
+            faceState: 'happy' // 'happy' | 'surprised' | 'dizzy' | 'win'
+          },
+          balloons: [
+            createPlayerBalloon(-1, px, py),
+            createPlayerBalloon(1, px, py)
+          ],
+          spares: def.spares.map((s) => ({
+            ...s,
+            collected: false,
+            bobPhase: Math.random() * Math.PI * 2
+          })),
+          crates: def.crates.map((c) => ({
+            ...c,
+            vy: 0,
+            dropped: false,
+            landed: false,
+            balloonAlive: true,
+            bx: c.x + c.balloonOffset.x,
+            by: c.y + c.balloonOffset.y,
+            wobblePhase: Math.random() * Math.PI * 2
+          })),
+          switches: def.switches.map((sw) => ({
+            ...sw,
+            pressed: false
+          })),
+          gates: def.gates.map((g) => ({
+            ...g,
+            open: false,
+            openProgress: 0
+          })),
+          spikes: def.spikes.map((sp) => ({
+            ...sp,
+            covered: false
+          })),
+          particles: [],
+          rings: [],
+          windMotes: []
+        };
+
+        // Szél részecskék előtöltése
+        def.winds.forEach((w, wi) => {
+          const count = Math.max(8, Math.floor((w.w * w.h) / 3600));
+          for (let i = 0; i < count; i++) {
+            state.windMotes.push({
+              wi,
+              x: w.x + Math.random() * w.w,
+              y: w.y + Math.random() * w.h,
+              len: 16 + Math.random() * 22,
+              alpha: 0.25 + Math.random() * 0.45
+            });
+          }
+        });
+
+        hideOverlays();
+        updateHud();
+        hintEl.textContent = def.hint;
+        hintEl.classList.remove('hidden');
+        btnRestart.classList.remove('pulse-hint');
+      }
+
+      function updateHud() {
+        const def = LEVELS[currentLevelIdx];
+        levelNumEl.textContent = `${currentLevelIdx + 1} / ${LEVELS.length}`;
+        levelTitleEl.textContent = def.name;
+
+        const hasLeft = state.balloons.some((b) => b.side < 0);
+        const hasRight = state.balloons.some((b) => b.side > 0);
+        dotLeftEl.classList.toggle('popped', !hasLeft);
+        dotRightEl.classList.toggle('popped', !hasRight);
+      }
+
+      function updateMuteUI() {
+        btnMute.classList.toggle('muted', audio.muted);
+        btnMute.setAttribute('aria-pressed', String(audio.muted));
+        iconSoundOn.style.display = audio.muted ? 'none' : 'block';
+        iconSoundOff.style.display = audio.muted ? 'block' : 'none';
+      }
+
+      const PAGE_SIZE = 25;
+      const FILTER_DEFS = [
+        { key: '1-50', label: '1–50', min: 1, max: 50 },
+        { key: '51-100', label: '51–100', min: 51, max: 100 },
+        { key: '101-150', label: '101–150', min: 101, max: 150 },
+        { key: '151-200', label: '151–200', min: 151, max: 200 },
+        { key: 'unsolved', label: 'Teljesítetlenek', unsolvedOnly: true }
+      ];
+      let activeFilterKey = '1-50';
+      let activePage = 0;
+
+      function getFilteredLevelEntries() {
+        const f = FILTER_DEFS.find((item) => item.key === activeFilterKey) || FILTER_DEFS[0];
+        const out = [];
+        for (let i = 0; i < LEVELS.length; i++) {
+          const lvl = LEVELS[i];
+          if (f.unsolvedOnly) {
+            if (!completedLevels.has(lvl.id)) out.push({ lvl, idx: i });
+          } else {
+            if (lvl.id >= f.min && lvl.id <= f.max) out.push({ lvl, idx: i });
+          }
+        }
+        return out;
+      }
+
+      function syncFilterToCurrentLevel() {
+        const curId = LEVELS[currentLevelIdx]?.id || 1;
+        const match = FILTER_DEFS.find((f) => !f.unsolvedOnly && curId >= f.min && curId <= f.max);
+        if (match) {
+          activeFilterKey = match.key;
+          activePage = Math.floor((curId - match.min) / PAGE_SIZE);
+        } else {
+          activeFilterKey = '1-50';
+          activePage = 0;
+        }
+      }
+
+      function buildLevelSelect() {
+        levelsProgressEl.textContent = `${completedLevels.size} / ${LEVELS.length} teljesítve ★`;
+
+        // Szűrő sáv
+        filterBarEl.innerHTML = '';
+        for (const f of FILTER_DEFS) {
+          if (!f.unsolvedOnly && f.min > LEVELS.length) continue;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'filter-btn' + (f.unsolvedOnly ? ' unsolved-chip' : '') + (activeFilterKey === f.key ? ' active' : '');
+          btn.textContent = f.label;
+          bindInstantPress(btn, () => {
+            audio.playClick();
+            activeFilterKey = f.key;
+            activePage = 0;
+            buildLevelSelect();
+          });
+          filterBarEl.appendChild(btn);
+        }
+
+        // Lapozott 5x5 rács
+        const entries = getFilteredLevelEntries();
+        const totalPages = Math.max(1, Math.ceil(entries.length / PAGE_SIZE));
+        activePage = Math.max(0, Math.min(activePage, totalPages - 1));
+        const startIdx = activePage * PAGE_SIZE;
+        const pageItems = entries.slice(startIdx, startIdx + PAGE_SIZE);
+
+        levelGridEl.innerHTML = '';
+        if (pageItems.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'empty-state';
+          empty.textContent = activeFilterKey === 'unsolved'
+            ? 'Minden pályát teljesítettél! Gratulálunk! 🏆'
+            : 'Nincs pálya ebben a tartományban.';
+          levelGridEl.appendChild(empty);
+        } else {
+          for (const { lvl, idx } of pageItems) {
+            const tile = document.createElement('button');
+            tile.type = 'button';
+            const tier = lvl.tier || Math.min(5, Math.ceil(lvl.id / 40));
+            const isDone = completedLevels.has(lvl.id);
+            tile.className = `level-tile tier-${tier}` + (isDone ? ' done' : '') + (idx === currentLevelIdx ? ' active' : '');
+            tile.title = `${lvl.id}. ${lvl.name}` + (lvl.tierName ? ` (${lvl.tierName})` : '');
+            tile.setAttribute('aria-label', `${lvl.id}. pálya: ${lvl.name}${isDone ? ', teljesítve' : ''}`);
+            tile.innerHTML = `
+              <span class="tile-num">${lvl.id}</span>
+              <span class="tile-star" aria-hidden="true">★</span>
+            `;
+            bindInstantPress(tile, () => {
+              audio.playClick();
+              loadLevel(idx);
+            });
+            levelGridEl.appendChild(tile);
+          }
+        }
+
+        // Lapozó frissítése
+        btnPagePrev.disabled = activePage <= 0;
+        btnPageNext.disabled = activePage >= totalPages - 1;
+        const tierLabel = pageItems[0]?.lvl?.tierName ? ` • ${pageItems[0].lvl.tierName}` : '';
+        pagerInfoEl.textContent = `${activePage + 1} / ${totalPages} oldal (${entries.length} db)${tierLabel}`;
+      }
+
+      function hideOverlays() {
+        modalLevels.classList.add('hidden');
+        modalWin.classList.add('hidden');
+      }
+
+      function openLevelModal() {
+        if (activeFilterKey !== 'unsolved') {
+          syncFilterToCurrentLevel();
+        }
+        buildLevelSelect();
+        modalWin.classList.add('hidden');
+        modalLevels.classList.remove('hidden');
+      }
+
+      function openWinModal() {
+        const isLast = currentLevelIdx === LEVELS.length - 1;
+        winTitleEl.textContent = isLast ? 'Minden pálya kész!' : 'Pálya teljesítve!';
+        winSubEl.textContent = isLast
+          ? 'Gratulálunk, minden lufis rejtvényt sikeresen megoldottál!'
+          : `Szép munka! Készen állsz a(z) ${currentLevelIdx + 2}. pályára?`;
+        btnWinNext.textContent = isLast ? 'Elölről ↻' : 'Következő →';
+        modalWin.classList.remove('hidden');
+      }
+
+      // =========================================================================
+      // 7. RÉSZECSKÉK ÉS PUKKASZTÁS
+      // =========================================================================
+      function spawnPopEffect(x, y, color) {
+        state.rings.push({ x, y, r: 8, maxR: 54, color, alpha: 0.9 });
+        for (let i = 0; i < 16; i++) {
+          const ang = (Math.PI * 2 * i) / 16 + Math.random() * 0.35;
+          const spd = 70 + Math.random() * 170;
+          state.particles.push({
+            x, y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            size: 3 + Math.random() * 5,
+            color: i % 3 === 0 ? '#ffffff' : color,
+            life: 0.42 + Math.random() * 0.25,
+            maxLife: 0.65,
+            grav: 260
+          });
+        }
+      }
+
+      function spawnDust(x, y, w, color = '#e2e8f0') {
+        for (let i = 0; i < 12; i++) {
+          state.particles.push({
+            x: x + Math.random() * w,
+            y,
+            vx: (Math.random() - 0.5) * 90,
+            vy: -25 - Math.random() * 65,
+            size: 4 + Math.random() * 5,
+            color,
+            life: 0.45 + Math.random() * 0.2,
+            maxLife: 0.65,
+            grav: 90
+          });
+        }
+      }
+
+      function spawnWinConfetti(x, y) {
+        const colors = ['#fbbf24', '#34d399', '#38bdf8', '#f472b6', '#ef4444'];
+        for (let i = 0; i < 36; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 80 + Math.random() * 220;
+          state.particles.push({
+            x, y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd - 90,
+            size: 4 + Math.random() * 5,
+            color: colors[i % colors.length],
+            life: 0.9 + Math.random() * 0.6,
+            maxLife: 1.5,
+            grav: 240
+          });
+        }
+      }
+
+      function popPlayerBalloonAt(index) {
+        const b = state.balloons[index];
+        if (!b) return;
+        state.balloons.splice(index, 1);
+        spawnPopEffect(b.x, b.y, b.color);
+        audio.playPop(b.side < 0 ? 1.05 : 0.95);
+        state.shake = Math.max(state.shake, 4.5);
+        state.player.faceState = 'surprised';
+        setTimeout(() => {
+          if (state && state.status === 'playing' && state.player.faceState === 'surprised') {
+            state.player.faceState = 'happy';
+          }
+        }, 360);
+        updateHud();
+      }
+
+      function handleWorldTap(wx, wy) {
+        if (!state || state.status !== 'playing') return;
+        if (!modalLevels.classList.contains('hidden') || !modalWin.classList.contains('hidden')) return;
+
+        // Legközelebbi eltalált lufi keresése (saját lufik + láda arany lufik)
+        let bestDist = BALLOON_HIT_R;
+        let target = null;
+
+        state.balloons.forEach((b, idx) => {
+          const d = Math.hypot(wx - b.x, wy - b.y);
+          if (d < bestDist) {
+            bestDist = d;
+            target = { type: 'player', idx };
+          }
+        });
+
+        state.crates.forEach((c, idx) => {
+          if (!c.balloonAlive) return;
+          const d = Math.hypot(wx - c.bx, wy - c.by);
+          if (d < bestDist) {
+            bestDist = d;
+            target = { type: 'crate', idx };
+          }
+        });
+
+        if (!target) return;
+
+        if (target.type === 'player') {
+          popPlayerBalloonAt(target.idx);
+        } else if (target.type === 'crate') {
+          const c = state.crates[target.idx];
+          c.balloonAlive = false;
+          c.dropped = true;
+          spawnPopEffect(c.bx, c.by, '#f59e0b');
+          audio.playPop(1.2);
+          state.shake = Math.max(state.shake, 5);
+        }
+      }
+
+      // =========================================================================
+      // 8. CANVAS ÉRINTÉSKEZELÉS (pointerdown elsődleges + touchstart fallback)
+      // =========================================================================
+      let lastCanvasTapMs = 0;
+
+      function onCanvasPointer(e) {
+        if (e.cancelable) e.preventDefault();
+        audio.unlock();
+        if (e.type === 'pointerdown' && e.button !== undefined && e.button > 0) return;
+        const p = screenToWorld(e.clientX, e.clientY);
+        handleWorldTap(p.x, p.y);
+      }
+
+      if ('PointerEvent' in window) {
+        canvas.addEventListener('pointerdown', onCanvasPointer, { passive: false });
+        // Megakadályozza az Androidos böngésző alapértelmezett érintési késleltetését
+        canvas.addEventListener('touchstart', (e) => {
+          if (e.cancelable) e.preventDefault();
+        }, { passive: false });
+      } else {
+        canvas.addEventListener('touchstart', (e) => {
+          if (e.cancelable) e.preventDefault();
+          audio.unlock();
+          lastCanvasTapMs = performance.now();
+          for (let i = 0; i < e.changedTouches.length; i++) {
+            const t = e.changedTouches[i];
+            const p = screenToWorld(t.clientX, t.clientY);
+            handleWorldTap(p.x, p.y);
+          }
+        }, { passive: false });
+
+        canvas.addEventListener('mousedown', (e) => {
+          if (performance.now() - lastCanvasTapMs < 400) return;
+          onCanvasPointer(e);
+        });
+      }
+
+      // HUD és modális gombok bekötése (pointerdown + touchstart)
+      bindInstantPress(btnLevels, () => {
+        audio.playClick();
+        if (modalLevels.classList.contains('hidden')) {
+          openLevelModal();
+        } else {
+          modalLevels.classList.add('hidden');
+        }
+      });
+
+      bindInstantPress(btnCloseLevels, () => {
+        audio.playClick();
+        modalLevels.classList.add('hidden');
+      });
+
+      bindInstantPress(btnPagePrev, () => {
+        if (activePage > 0) {
+          audio.playClick();
+          activePage--;
+          buildLevelSelect();
+        }
+      });
+
+      bindInstantPress(btnPageNext, () => {
+        audio.playClick();
+        activePage++;
+        buildLevelSelect();
+      });
+
+      bindInstantPress(btnRestart, () => {
+        audio.playClick();
+        loadLevel(currentLevelIdx);
+      });
+
+      bindInstantPress(btnMute, () => {
+        audio.setMuted(!audio.muted);
+        updateMuteUI();
+        if (!audio.muted) audio.playClick();
+      });
+
+      bindInstantPress(btnWinReplay, () => {
+        audio.playClick();
+        loadLevel(currentLevelIdx);
+      });
+
+      bindInstantPress(btnWinNext, () => {
+        audio.playClick();
+        loadLevel((currentLevelIdx + 1) % LEVELS.length);
+      });
+
+      // Modális háttérre koppintás bezárja a pályaválasztót
+      bindInstantPress(modalLevels, (e) => {
+        if (e.target === modalLevels) {
+          audio.playClick();
+          modalLevels.classList.add('hidden');
+        }
+      });
+
+      // Billentyűzet támogatás (R = újrakezdés, M = némítás, 1-4 = pályaváltás)
+      window.addEventListener('keydown', (e) => {
+        const key = e.key.toLowerCase();
+        if (key === 'r') {
+          audio.unlock();
+          audio.playClick();
+          loadLevel(currentLevelIdx);
+        } else if (key === 'm') {
+          audio.setMuted(!audio.muted);
+          updateMuteUI();
+        } else if (key === 'escape') {
+          modalLevels.classList.add('hidden');
+        } else if (key >= '1' && key <= '9' && Number(key) <= LEVELS.length) {
+          audio.unlock();
+          audio.playClick();
+          loadLevel(Number(key) - 1);
+        } else if ((key === 'enter' || key === ' ') && !modalWin.classList.contains('hidden')) {
+          audio.unlock();
+          audio.playClick();
+          loadLevel((currentLevelIdx + 1) % LEVELS.length);
+        }
+      });
+
+      // =========================================================================
+      // 9. FIZIKAI SZIMULÁCIÓ (rögzített 120 Hz lépésköz)
+      // =========================================================================
+      function resolveCircleRect(circle, rect, bounce = 0.25, silent = false) {
+        const closestX = Math.max(rect.x, Math.min(circle.x, rect.x + rect.w));
+        const closestY = Math.max(rect.y, Math.min(circle.y, rect.y + rect.h));
+        const dx = circle.x - closestX;
+        const dy = circle.y - closestY;
+        const distSq = dx * dx + dy * dy;
+
+        if (distSq >= circle.r * circle.r) return false;
+
+        let nx = 0, ny = 0, pen = 0;
+        if (distSq > 0.0001) {
+          const dist = Math.sqrt(distSq);
+          nx = dx / dist;
+          ny = dy / dist;
+          pen = circle.r - dist;
+        } else {
+          // Kör középpontja a téglalapon belül
+          const left = circle.x - rect.x;
+          const right = rect.x + rect.w - circle.x;
+          const top = circle.y - rect.y;
+          const bottom = rect.y + rect.h - circle.y;
+          const m = Math.min(left, right, top, bottom);
+          if (m === top) { ny = -1; pen = top + circle.r; }
+          else if (m === bottom) { ny = 1; pen = bottom + circle.r; }
+          else if (m === left) { nx = -1; pen = left + circle.r; }
+          else { nx = 1; pen = right + circle.r; }
+        }
+
+        circle.x += nx * pen;
+        circle.y += ny * pen;
+
+        const vn = circle.vx * nx + circle.vy * ny;
+        if (vn < 0) {
+          if (!silent && Math.abs(vn) > 95) audio.playThud(Math.abs(vn) / 260);
+          circle.vx -= (1 + bounce) * vn * nx;
+          circle.vy -= (1 + bounce) * vn * ny;
+        }
+        return true;
+      }
+
+      function resolveCircleSegment(circle, seg, bounce = 0.15) {
+        const vx = seg.x2 - seg.x1;
+        const vy = seg.y2 - seg.y1;
+        const lenSq = vx * vx + vy * vy || 1;
+        let t = ((circle.x - seg.x1) * vx + (circle.y - seg.y1) * vy) / lenSq;
+        t = Math.max(0, Math.min(1, t));
+
+        const cx = seg.x1 + t * vx;
+        const cy = seg.y1 + t * vy;
+        const dx = circle.x - cx;
+        const dy = circle.y - cy;
+        const minDist = circle.r + seg.r;
+        const distSq = dx * dx + dy * dy;
+
+        if (distSq >= minDist * minDist || distSq < 0.0001) return false;
+
+        const dist = Math.sqrt(distSq);
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const pen = minDist - dist;
+
+        circle.x += nx * pen;
+        circle.y += ny * pen;
+
+        const vn = circle.vx * nx + circle.vy * ny;
+        if (vn < 0) {
+          circle.vx -= (1 + bounce) * vn * nx;
+          circle.vy -= (1 + bounce) * vn * ny;
+        }
+        return true;
+      }
+
+      function circleHitsRect(cx, cy, cr, r) {
+        const closestX = Math.max(r.x, Math.min(cx, r.x + r.w));
+        const closestY = Math.max(r.y, Math.min(cy, r.y + r.h));
+        const dx = cx - closestX;
+        const dy = cy - closestY;
+        return dx * dx + dy * dy < cr * cr;
+      }
+
+      function triggerFail() {
+        if (state.status !== 'playing') return;
+        state.status = 'failed';
+        state.failTimer = 0.85;
+        state.player.faceState = 'dizzy';
+        state.shake = 10;
+        audio.playFail();
+        // Megmaradt lufik kipukkasztása
+        while (state.balloons.length > 0) {
+          const b = state.balloons.pop();
+          spawnPopEffect(b.x, b.y, b.color);
+        }
+        updateHud();
+      }
+
+      function triggerWin() {
+        if (state.status !== 'playing') return;
+        state.status = 'won';
+        state.winTimer = 0.55;
+        state.player.faceState = 'win';
+        completedLevels.add(state.def.id);
+        saveProgress();
+        audio.playWin();
+        spawnWinConfetti(state.def.goal.x, state.def.goal.y);
+        hintEl.classList.add('hidden');
+      }
+
+      function stepPhysics(dt) {
+        animTime += dt;
+
+        // Háttér felhők mozgatása
+        for (const cl of clouds) {
+          cl.x += cl.speed * dt;
+          if (cl.x > view.w + cl.r * 2.4) cl.x = -cl.r * 2.4;
+        }
+
+        if (!state) return;
+
+        if (state.shake > 0) {
+          state.shake = Math.max(0, state.shake - dt * 28);
+        }
+
+        // Részecskék és gyűrűk frissítése
+        for (let i = state.particles.length - 1; i >= 0; i--) {
+          const pt = state.particles[i];
+          pt.vy += pt.grav * dt;
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          pt.life -= dt;
+          if (pt.life <= 0) state.particles.splice(i, 1);
+        }
+
+        for (let i = state.rings.length - 1; i >= 0; i--) {
+          const rg = state.rings[i];
+          rg.r += (rg.maxR - rg.r) * Math.min(1, dt * 14);
+          rg.alpha -= dt * 3.1;
+          if (rg.alpha <= 0) state.rings.splice(i, 1);
+        }
+
+        // Szél vonalkák animálása
+        for (const m of state.windMotes) {
+          const w = state.def.winds[m.wi];
+          m.x += w.fx * 0.75 * dt;
+          m.y += w.fy * 0.75 * dt;
+          if (m.x > w.x + w.w) m.x = w.x;
+          if (m.x < w.x) m.x = w.x + w.w;
+          if (m.y > w.y + w.h) m.y = w.y;
+          if (m.y < w.y) m.y = w.y + w.h;
+        }
+
+        // Pálya vége / bukás időzítők
+        if (state.status === 'failed') {
+          state.failTimer -= dt;
+          state.player.vy += GRAVITY * dt;
+          state.player.y = Math.min(WORLD_H - PLAYER_R, state.player.y + state.player.vy * dt);
+          if (state.failTimer <= 0) {
+            loadLevel(currentLevelIdx);
+          }
+          return;
+        }
+
+        if (state.status === 'won') {
+          const g = state.def.goal;
+          state.player.x += (g.x - state.player.x) * Math.min(1, dt * 7);
+          state.player.y += (g.y - state.player.y) * Math.min(1, dt * 7);
+          updateBalloonsSpring(dt);
+          if (state.winTimer > 0) {
+            state.winTimer -= dt;
+            if (state.winTimer <= 0) openWinModal();
+          }
+          return;
+        }
+
+        // Kapuk animációja
+        for (const gate of state.gates) {
+          if (gate.open && gate.openProgress < 1) {
+            gate.openProgress = Math.min(1, gate.openProgress + dt * 2.8);
+          }
+        }
+
+        // Ládák (arany lufis akadályok / nehezékek)
+        for (const c of state.crates) {
+          if (c.balloonAlive) {
+            c.wobblePhase += dt * 2.8;
+            c.bx = c.x + c.balloonOffset.x + Math.sin(c.wobblePhase) * 3.5;
+            c.by = c.y + c.balloonOffset.y + Math.cos(c.wobblePhase * 1.3) * 2.5;
+          } else if (!c.landed) {
+            c.vy += GRAVITY * 1.55 * dt;
+            c.y += c.vy * dt;
+            if (c.y >= c.stopY) {
+              c.y = c.stopY;
+              c.vy = 0;
+              c.landed = true;
+              audio.playThud(1.1);
+              state.shake = Math.max(state.shake, 6);
+              spawnDust(c.x, c.y + c.h, c.w, '#fde68a');
+
+              // Tüskék befedése (csak a láda alatti coverable tüskéket fedi be)
+              if (c.coversSpikes) {
+                for (const sp of state.spikes) {
+                  if (sp.coverable && c.x < sp.x + sp.w && c.x + c.w > sp.x) {
+                    sp.covered = true;
+                  }
+                }
+              }
+
+              // Kapcsolók aktiválása (4. pálya)
+              for (const sw of state.switches) {
+                if (!sw.pressed && c.x < sw.x + sw.w && c.x + c.w > sw.x) {
+                  sw.pressed = true;
+                  audio.playSwitch();
+                  for (const g of state.gates) {
+                    if (g.id === sw.gateId) g.open = true;
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        // Játékos fizika
+        const p = state.player;
+        const bCount = state.balloons.length;
+
+        let ax = 0;
+        let ay = GRAVITY - bCount * LIFT_PER_BALLOON;
+
+        // 1 lufinál finom oldalirányú húzás
+        if (bCount === 1) {
+          ax += state.balloons[0].side * SINGLE_BALLOON_DRIFT;
+        }
+
+        // Szélzónák
+        for (const w of state.def.winds) {
+          if (p.x + p.r > w.x && p.x - p.r < w.x + w.w && p.y + p.r > w.y && p.y - p.r < w.y + w.h) {
+            ax += w.fx;
+            ay += w.fy;
+          }
+        }
+
+        p.vx += ax * dt;
+        p.vy += ay * dt;
+        p.vx *= Math.exp(-DRAG_X * dt);
+        p.vy *= Math.exp(-DRAG_Y * dt);
+
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.tilt += (Math.max(-0.35, Math.min(0.35, p.vx * 0.0022)) - p.tilt) * Math.min(1, dt * 10);
+
+        // Világ határai
+        if (p.x < p.r) { p.x = p.r; if (p.vx < 0) p.vx *= -0.25; }
+        if (p.x > WORLD_W - p.r) { p.x = WORLD_W - p.r; if (p.vx > 0) p.vx *= -0.25; }
+        if (p.y < p.r) { p.y = p.r; if (p.vy < 0) p.vy *= -0.25; }
+        if (p.y > WORLD_H - p.r) { p.y = WORLD_H - p.r; if (p.vy > 0) p.vy *= -0.2; }
+
+        // Platform ütközések
+        for (const plat of state.def.platforms) {
+          resolveCircleRect(p, plat, 0.2);
+        }
+
+        // Rámpák
+        for (const ramp of state.def.ramps) {
+          resolveCircleSegment(p, ramp, 0.12);
+        }
+
+        // Ládák mint szilárd testek
+        for (const c of state.crates) {
+          resolveCircleRect(p, c, 0.18);
+        }
+
+        // Zárt kapuk
+        for (const g of state.gates) {
+          if (g.openProgress < 0.85) {
+            const activeW = g.w * (1 - g.openProgress);
+            resolveCircleRect(p, { x: g.x, y: g.y, w: activeW, h: g.h }, 0.22);
+          }
+        }
+
+        // Lufik rugós követése
+        updateBalloonsSpring(dt);
+
+        // Tartalék lufik felvétele
+        for (const sp of state.spares) {
+          sp.bobPhase += dt * 3;
+          if (sp.collected || state.balloons.length >= 2) continue;
+          const sy = sp.y + Math.sin(sp.bobPhase) * 5;
+          if (Math.hypot(p.x - sp.x, p.y - sy) < p.r + sp.r) {
+            sp.collected = true;
+            const hasLeft = state.balloons.some((b) => b.side < 0);
+            const newSide = hasLeft ? 1 : -1;
+            const nb = createPlayerBalloon(newSide, p.x, p.y);
+            nb.x = sp.x;
+            nb.y = sy;
+            state.balloons.push(nb);
+            state.rings.push({ x: sp.x, y: sy, r: 10, maxR: 48, color: '#34d399', alpha: 0.9 });
+            audio.playAttach();
+            updateHud();
+          }
+        }
+
+        // Tüskék ellenőrzése (játékos és lufik)
+        for (const spike of state.spikes) {
+          if (spike.covered) continue;
+          // Enyhe belső margó, hogy igazságos legyen a találati doboz
+          const hitBox = {
+            x: spike.x + 4,
+            y: spike.y + (spike.dir === 'up' ? 5 : 0),
+            w: Math.max(4, spike.w - 8),
+            h: Math.max(4, spike.h - 5)
+          };
+
+          if (circleHitsRect(p.x, p.y, p.r - 2, hitBox)) {
+            triggerFail();
+            return;
+          }
+
+          // Ha egy lufi nekiütközik a tüskének, kipukkan
+          for (let bi = state.balloons.length - 1; bi >= 0; bi--) {
+            const b = state.balloons[bi];
+            if (circleHitsRect(b.x, b.y, BALLOON_R * 0.78, hitBox)) {
+              popPlayerBalloonAt(bi);
+            }
+          }
+        }
+
+        // Célzóna ellenőrzése
+        const goal = state.def.goal;
+        if (Math.hypot(p.x - goal.x, p.y - goal.y) < goal.r + p.r * 0.45) {
+          triggerWin();
+          return;
+        }
+
+        // Elakadás (0 lufi a földön) jelzése a Restart gombon
+        if (state.balloons.length === 0 && Math.hypot(p.vx, p.vy) < 14) {
+          state.stuckTimer += dt;
+          if (state.stuckTimer > 1.5) {
+            btnRestart.classList.add('pulse-hint');
+            hintEl.textContent = 'Elfogyott a lufi! Koppints az ↻ gombra (vagy R) az újrakezdéshez.';
+            hintEl.classList.remove('hidden');
+          }
+        } else {
+          state.stuckTimer = 0;
+        }
+      }
+
+      function updateBalloonsSpring(dt) {
+        const p = state.player;
+        const count = state.balloons.length;
+        for (const b of state.balloons) {
+          b.wobblePhase += dt * 3.4;
+          const spread = count === 2 ? b.side * 27 : b.side * 12;
+          const targetX = p.x + spread + Math.sin(b.wobblePhase) * 3.5;
+          const targetY = p.y - 56 + Math.cos(b.wobblePhase * 1.2) * 2.5;
+
+          const k = 120;
+          const damp = 12;
+          b.vx += ((targetX - b.x) * k - b.vx * damp) * dt;
+          b.vy += ((targetY - b.y) * k - b.vy * damp) * dt;
+          b.x += b.vx * dt;
+          b.y += b.vy * dt;
+
+          // Kötél maximális hossza
+          const dx = b.x - p.x;
+          const dy = b.y - p.y;
+          const d = Math.hypot(dx, dy);
+          if (d > 68) {
+            b.x = p.x + (dx / d) * 68;
+            b.y = p.y + (dy / d) * 68;
+          }
+
+          // Világ falakon belül tartás + puha ütközés platformokkal és zárt kapukkal
+          b.x = Math.max(BALLOON_R, Math.min(WORLD_W - BALLOON_R, b.x));
+          b.y = Math.max(BALLOON_R, Math.min(WORLD_H - BALLOON_R, b.y));
+          const bBody = { x: b.x, y: b.y, vx: b.vx, vy: b.vy, r: BALLOON_R * 0.92 };
+          for (const plat of state.def.platforms) {
+            resolveCircleRect(bBody, plat, 0.05, true);
+          }
+          for (const g of state.gates) {
+            if (g.openProgress < 0.85) {
+              resolveCircleRect(bBody, { x: g.x, y: g.y, w: g.w * (1 - g.openProgress), h: g.h }, 0.05, true);
+            }
+          }
+          b.x = bBody.x;
+          b.y = bBody.y;
+          b.vx = bBody.vx;
+          b.vy = bBody.vy;
+        }
+      }
+
+      // =========================================================================
+      // 10. KIRAJZOLÁS (HiDPI, aránytartó világ-transzformációval)
+      // =========================================================================
+      function drawRoundedRect(x, y, w, h, r) {
+        const rad = Math.min(r, w * 0.5, h * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rad);
+        ctx.arcTo(x + w, y + h, x, y + h, rad);
+        ctx.arcTo(x, y + h, x, y, rad);
+        ctx.arcTo(x, y, x + w, y, rad);
+        ctx.closePath();
+      }
+
+      function drawBalloon(x, y, r, color, highlight, anchorX, anchorY) {
+        // Kötél
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.82)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(anchorX, anchorY);
+        const midX = (anchorX + x) * 0.5 + Math.sin(animTime * 4 + x * 0.05) * 3;
+        const midY = (anchorY + y) * 0.5;
+        ctx.quadraticCurveTo(midX, midY, x, y + r * 0.92);
+        ctx.stroke();
+
+        // Lufi csomó
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(x - 4, y + r * 0.96);
+        ctx.lineTo(x + 4, y + r * 0.96);
+        ctx.lineTo(x, y + r * 0.78);
+        ctx.closePath();
+        ctx.fill();
+
+        // Lufi test (enyhén ovális)
+        ctx.translate(x, y);
+        ctx.scale(0.92, 1.06);
+        const grad = ctx.createRadialGradient(-r * 0.3, -r * 0.32, r * 0.12, 0, 0, r * 1.15);
+        grad.addColorStop(0, highlight);
+        grad.addColorStop(0.35, color);
+        grad.addColorStop(1, '#0f172a66');
+
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Fényes csillanás
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.52)';
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.34, -r * 0.34, r * 0.24, r * 0.14, -0.65, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawCharacter(p) {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.tilt);
+
+        // Árnyék/hám gyűrű a feje tetején
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, -p.r + 1, 5, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Repülős sál (lobogó)
+        const scarfWave = Math.sin(animTime * 11) * 4;
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.moveTo(-6, 8);
+        ctx.quadraticCurveTo(-20, 12 + scarfWave, -28, 7 + scarfWave * 1.3);
+        ctx.lineTo(-25, 14 + scarfWave);
+        ctx.quadraticCurveTo(-16, 17 + scarfWave * 0.5, -5, 13);
+        ctx.closePath();
+        ctx.fill();
+
+        // Test (aranyos kis pilóta gömb)
+        const bodyGrad = ctx.createRadialGradient(-5, -6, 3, 0, 0, p.r);
+        bodyGrad.addColorStop(0, '#fef08a');
+        bodyGrad.addColorStop(0.7, '#facc15');
+        bodyGrad.addColorStop(1, '#ca8a04');
+        ctx.fillStyle = bodyGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#713f12';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Pilóta sapka (barna bőr)
+        ctx.fillStyle = '#7c2d12';
+        ctx.beginPath();
+        ctx.arc(0, -2, p.r + 0.5, Math.PI * 1.05, Math.PI * 1.95);
+        ctx.closePath();
+        ctx.fill();
+
+        // Szemüveg pánt
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(-p.r, -8, p.r * 2, 5);
+
+        // Szemek
+        const lookX = Math.max(-2.5, Math.min(2.5, p.vx * 0.015));
+        const lookY = Math.max(-2, Math.min(2, p.vy * 0.012));
+
+        [-6, 6].forEach((ex) => {
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(ex, -1, 5.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#94a3b8';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+
+          if (p.faceState === 'dizzy') {
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.moveTo(ex - 2.3, -3.3);
+            ctx.lineTo(ex + 2.3, 1.3);
+            ctx.moveTo(ex + 2.3, -3.3);
+            ctx.lineTo(ex - 2.3, 1.3);
+            ctx.stroke();
+          } else if (p.faceState === 'win') {
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(ex, 0.5, 2.8, Math.PI * 1.1, Math.PI * 1.9);
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.arc(ex + lookX, -1 + lookY, p.faceState === 'surprised' ? 1.8 : 2.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        });
+
+        // Száj
+        ctx.strokeStyle = '#713f12';
+        ctx.lineWidth = 2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        if (p.faceState === 'surprised') {
+          ctx.arc(0, 8.5, 3, 0, Math.PI * 2);
+        } else if (p.faceState === 'dizzy') {
+          ctx.moveTo(-4, 9);
+          ctx.lineTo(4, 7);
+        } else {
+          ctx.arc(0, 6.5, 4.5, 0.15 * Math.PI, 0.85 * Math.PI);
+        }
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      function drawSpikes(sp) {
+        ctx.save();
+        const toothW = 16;
+        const count = Math.max(2, Math.round(sp.w / toothW));
+        const actualW = sp.w / count;
+
+        ctx.fillStyle = sp.covered ? '#64748b' : '#dc2626';
+        if (sp.dir === 'up') {
+          ctx.fillRect(sp.x, sp.y + sp.h - 6, sp.w, 6);
+        } else {
+          ctx.fillRect(sp.x, sp.y, sp.w, 6);
+        }
+
+        for (let i = 0; i < count; i++) {
+          const tx = sp.x + i * actualW;
+          const grad = ctx.createLinearGradient(tx, sp.y, tx + actualW, sp.y + sp.h);
+          grad.addColorStop(0, sp.covered ? '#94a3b8' : '#f8fafc');
+          grad.addColorStop(1, sp.covered ? '#475569' : '#94a3b8');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          if (sp.dir === 'up') {
+            ctx.moveTo(tx + 1, sp.y + sp.h - 5);
+            ctx.lineTo(tx + actualW * 0.5, sp.y + 1);
+            ctx.lineTo(tx + actualW - 1, sp.y + sp.h - 5);
+          } else {
+            ctx.moveTo(tx + 1, sp.y + 5);
+            ctx.lineTo(tx + actualW * 0.5, sp.y + sp.h - 1);
+            ctx.lineTo(tx + actualW - 1, sp.y + 5);
+          }
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawGoal(goal) {
+        ctx.save();
+        ctx.translate(goal.x, goal.y);
+
+        // Pulzáló glória
+        const pulse = 1 + Math.sin(animTime * 4) * 0.07;
+        const glow = ctx.createRadialGradient(0, 0, goal.r * 0.2, 0, 0, goal.r * 1.45 * pulse);
+        glow.addColorStop(0, 'rgba(52, 211, 153, 0.55)');
+        glow.addColorStop(0.6, 'rgba(251, 191, 36, 0.28)');
+        glow.addColorStop(1, 'rgba(52, 211, 153, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(0, 0, goal.r * 1.45 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Forgó szaggatott gyűrű
+        ctx.save();
+        ctx.rotate(animTime * 0.9);
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 3.5;
+        ctx.setLineDash([10, 7]);
+        ctx.beginPath();
+        ctx.arc(0, 0, goal.r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Belső gyűrű
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.26)';
+        ctx.strokeStyle = '#6ee7b7';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, goal.r - 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // CÉL felirat + csillag
+        ctx.fillStyle = '#fef08a';
+        ctx.font = '800 16px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('★ CÉL', 0, 1);
+
+        ctx.restore();
+      }
+
+      function render() {
+        const { w, h, dpr, scale, offsetX, offsetY } = view;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        // 1. Teljes kijelzős égbolt háttér (nincs fekete csík egyetlen képaránynál sem!)
+        const sky = ctx.createLinearGradient(0, 0, 0, h);
+        sky.addColorStop(0, '#0c2d52');
+        sky.addColorStop(0.45, '#1d6fa5');
+        sky.addColorStop(0.85, '#67c6e3');
+        sky.addColorStop(1, '#bae6fd');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, w, h);
+
+        // Háttér felhők teljes képernyőn
+        for (const cl of clouds) {
+          ctx.fillStyle = `rgba(255, 255, 255, ${cl.alpha})`;
+          ctx.beginPath();
+          ctx.arc(cl.x, cl.y, cl.r, 0, Math.PI * 2);
+          ctx.arc(cl.x + cl.r * 0.78, cl.y + cl.r * 0.14, cl.r * 0.72, 0, Math.PI * 2);
+          ctx.arc(cl.x - cl.r * 0.74, cl.y + cl.r * 0.18, cl.r * 0.65, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        if (!state) return;
+
+        // 2. Logikai játéktér transzformációja (aránytorzítás nélkül)
+        const shakeX = state.shake > 0 ? (Math.random() - 0.5) * state.shake : 0;
+        const shakeY = state.shake > 0 ? (Math.random() - 0.5) * state.shake : 0;
+
+        ctx.save();
+        ctx.translate(offsetX + shakeX * scale, offsetY + shakeY * scale);
+        ctx.scale(scale, scale);
+
+        // Játéktér finom kerete és belső megvilágítása
+        drawRoundedRect(0, 0, WORLD_W, WORLD_H, 16);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx.fill();
+        ctx.save();
+        ctx.clip();
+
+        // Szélzónák (vízszintes bal/jobb és függőleges feláramlás támogatással)
+        for (const wz of state.def.winds) {
+          const isVertical = Math.abs(wz.fy) > Math.abs(wz.fx);
+          let wGrad;
+          if (isVertical) {
+            wGrad = ctx.createLinearGradient(wz.x, wz.fy < 0 ? wz.y + wz.h : wz.y, wz.x, wz.fy < 0 ? wz.y : wz.y + wz.h);
+          } else {
+            wGrad = ctx.createLinearGradient(wz.fx >= 0 ? wz.x : wz.x + wz.w, wz.y, wz.fx >= 0 ? wz.x + wz.w : wz.x, wz.y);
+          }
+          wGrad.addColorStop(0, 'rgba(186, 230, 253, 0.30)');
+          wGrad.addColorStop(0.55, 'rgba(224, 242, 254, 0.16)');
+          wGrad.addColorStop(1, 'rgba(186, 230, 253, 0.05)');
+          ctx.fillStyle = wGrad;
+          drawRoundedRect(wz.x, wz.y, wz.w, wz.h, 12);
+          ctx.fill();
+
+          // Ventilátor jelzés a szél forrásoldalán
+          ctx.fillStyle = 'rgba(15, 35, 62, 0.5)';
+          ctx.strokeStyle = '#7dd3fc';
+          ctx.lineWidth = 2;
+          if (isVertical) {
+            const fanX = wz.x + wz.w * 0.5;
+            const fanY = wz.fy < 0 ? wz.y + wz.h - 12 : wz.y + 12;
+            drawRoundedRect(fanX - 24, fanY - 8, 48, 16, 6);
+            ctx.fill();
+            for (let b = -1; b <= 1; b++) {
+              const bx = fanX + b * 14 + Math.sin(animTime * 16 + b) * 2;
+              ctx.beginPath();
+              ctx.moveTo(bx, fanY - 4);
+              ctx.lineTo(bx, fanY + 4);
+              ctx.stroke();
+            }
+          } else {
+            const fanX = wz.fx >= 0 ? wz.x + 12 : wz.x + wz.w - 12;
+            const fanY = wz.y + wz.h * 0.5;
+            drawRoundedRect(fanX - 8, fanY - 26, 16, 52, 6);
+            ctx.fill();
+            for (let b = -1; b <= 1; b++) {
+              const by = fanY + b * 14 + Math.sin(animTime * 16 + b) * 2;
+              ctx.beginPath();
+              ctx.moveTo(fanX - 4, by);
+              ctx.lineTo(fanX + 4, by);
+              ctx.stroke();
+            }
+          }
+        }
+
+        // Szélcsíkok (szélirány mentén)
+        ctx.lineCap = 'round';
+        for (const m of state.windMotes) {
+          const wz = state.def.winds[m.wi];
+          const mag = Math.hypot(wz.fx, wz.fy) || 1;
+          const dx = (wz.fx / mag) * m.len;
+          const dy = (wz.fy / mag) * m.len;
+          ctx.strokeStyle = `rgba(255, 255, 255, ${m.alpha})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(m.x, m.y);
+          ctx.lineTo(m.x + dx, m.y + dy);
+          ctx.stroke();
+        }
+
+        // Kapcsoló és kapu közötti általános jelzővezeték (tükrözött és dupla kapus pályákhoz is)
+        for (const sw of state.switches) {
+          const gate = state.gates.find((g) => g.id === sw.gateId);
+          if (gate) {
+            const sx = sw.x + sw.w * 0.5;
+            const sy = sw.y + sw.h * 0.5;
+            const gx = gate.x + gate.w * 0.5;
+            const gy = gate.y + gate.h * 0.5;
+            const midX = sx + (gx - sx) * 0.42;
+            ctx.save();
+            ctx.strokeStyle = sw.pressed ? 'rgba(52, 211, 153, 0.78)' : 'rgba(248, 113, 113, 0.65)';
+            ctx.lineWidth = 2.8;
+            ctx.setLineDash([8, 6]);
+            ctx.lineDashOffset = -animTime * 28;
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.lineTo(midX, sy);
+            ctx.lineTo(midX, gy);
+            ctx.lineTo(gx, gy);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        // Célzóna
+        drawGoal(state.def.goal);
+
+        // Platformok / falak
+        for (const plat of state.def.platforms) {
+          const pGrad = ctx.createLinearGradient(plat.x, plat.y, plat.x, plat.y + plat.h);
+          pGrad.addColorStop(0, '#475569');
+          pGrad.addColorStop(1, '#1e293b');
+          ctx.fillStyle = pGrad;
+          drawRoundedRect(plat.x, plat.y, plat.w, plat.h, 7);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+
+        // Rámpák (ferde terelők)
+        for (const r of state.def.ramps) {
+          ctx.save();
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = '#78350f';
+          ctx.lineWidth = r.r * 2 + 2;
+          ctx.beginPath();
+          ctx.moveTo(r.x1, r.y1);
+          ctx.lineTo(r.x2, r.y2);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#d97706';
+          ctx.lineWidth = r.r * 2 - 3;
+          ctx.beginPath();
+          ctx.moveTo(r.x1, r.y1);
+          ctx.lineTo(r.x2, r.y2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Tüskék
+        for (const sp of state.spikes) {
+          drawSpikes(sp);
+        }
+
+        // Kapcsolók
+        for (const sw of state.switches) {
+          const hCur = sw.pressed ? 7 : sw.h;
+          const yCur = sw.y + (sw.h - hCur);
+          ctx.fillStyle = sw.pressed ? '#10b981' : '#ef4444';
+          drawRoundedRect(sw.x, yCur, sw.w, hCur, 6);
+          ctx.fill();
+          ctx.strokeStyle = '#ffffffaa';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+
+        // Kapuk
+        for (const g of state.gates) {
+          if (g.openProgress >= 0.99) continue;
+          const curW = g.w * (1 - g.openProgress);
+          const gGrad = ctx.createLinearGradient(g.x, g.y, g.x, g.y + g.h);
+          gGrad.addColorStop(0, '#f87171');
+          gGrad.addColorStop(1, '#b91c1c');
+          ctx.fillStyle = gGrad;
+          drawRoundedRect(g.x, g.y, curW, g.h, 6);
+          ctx.fill();
+          ctx.strokeStyle = '#fecaca';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+
+        // Arany lufis ládák
+        for (const c of state.crates) {
+          if (c.balloonAlive) {
+            drawBalloon(c.bx, c.by, BALLOON_R, '#f59e0b', '#fef3c7', c.x + c.w * 0.5, c.y + 4);
+            // Finom koppintás-gyűrű az arany lufin
+            const pulseR = BALLOON_R + 5 + Math.sin(animTime * 5) * 3;
+            ctx.strokeStyle = 'rgba(254, 240, 138, 0.55)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(c.bx, c.by, pulseR, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          const cGrad = ctx.createLinearGradient(c.x, c.y, c.x, c.y + c.h);
+          cGrad.addColorStop(0, c.isWeight ? '#64748b' : '#d97706');
+          cGrad.addColorStop(1, c.isWeight ? '#334155' : '#92400e');
+          ctx.fillStyle = cGrad;
+          drawRoundedRect(c.x, c.y, c.w, c.h, 7);
+          ctx.fill();
+          ctx.strokeStyle = c.isWeight ? '#cbd5e1' : '#fde68a';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          // Láda mintázat
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(c.x + 10, c.y + c.h * 0.5);
+          ctx.lineTo(c.x + c.w - 10, c.y + c.h * 0.5);
+          ctx.stroke();
+        }
+
+        // Tartalék zöld lufik
+        for (const sp of state.spares) {
+          if (sp.collected) continue;
+          const sy = sp.y + Math.sin(sp.bobPhase) * 5;
+          // Pulzáló felvételi aura
+          ctx.fillStyle = 'rgba(52, 211, 153, 0.22)';
+          ctx.beginPath();
+          ctx.arc(sp.x, sy, 32 + Math.sin(animTime * 4) * 3, 0, Math.PI * 2);
+          ctx.fill();
+
+          drawBalloon(sp.x, sy - 6, 19, '#10b981', '#a7f3d0', sp.x, sy + 24);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '800 15px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('+', sp.x, sy - 6);
+        }
+
+        // Játékos saját héliumos lufijai
+        for (const b of state.balloons) {
+          drawBalloon(
+            b.x, b.y, BALLOON_R, b.color, b.highlight,
+            state.player.x, state.player.y - state.player.r + 1
+          );
+        }
+
+        // Játékos karakter
+        drawCharacter(state.player);
+
+        // Pukkasztási hullámgyűrűk
+        for (const rg of state.rings) {
+          ctx.strokeStyle = rg.color;
+          ctx.globalAlpha = Math.max(0, rg.alpha);
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+
+        // Részecskék
+        for (const pt of state.particles) {
+          ctx.fillStyle = pt.color;
+          ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+
+        ctx.restore(); // clip vége
+
+        // Játéktér külső üvegkerete
+        drawRoundedRect(0, 0, WORLD_W, WORLD_H, 16);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 11. FŐ CIKLUS & INDÍTÁS
+      // =========================================================================
+      let lastTs = performance.now();
+      let accumulator = 0;
+
+      function loop(ts) {
+        const dt = Math.min(0.05, (ts - lastTs) / 1000);
+        lastTs = ts;
+        accumulator += dt;
+
+        while (accumulator >= FIXED_DT) {
+          stepPhysics(FIXED_DT);
+          accumulator -= FIXED_DT;
+        }
+
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      updateMuteUI();
+      resizeCanvas();
+
+      (async () => {
+        await loadLevelPack();
+        loadLevel(loadSavedLevelIndex());
+        requestAnimationFrame(loop);
+      })();
+    })();
+  </script>
+</body>
+</html>

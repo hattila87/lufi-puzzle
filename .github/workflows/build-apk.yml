@@ -1,69 +1,57 @@
-name: Build Android APK
+steps:
+  - name: Checkout repository
+    uses: actions/checkout@v7
 
-on:
-  push:
-    branches:
-      - main
-  workflow_dispatch:
+  - name: Setup Node.js
+    uses: actions/setup-node@v4
+    with:
+      node-version: 22
 
-jobs:
-  build-apk:
-    runs-on: ubuntu-latest
+  - name: Setup Java 21 (Temurin)
+    uses: actions/setup-java@v5
+    with:
+      distribution: temurin
+      java-version: 21
 
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+  - name: Install dependencies (Capacitor)
+    run: |
+      if [ ! -f package.json ]; then
+        npm init -y
+        npm install @capacitor/core @capacitor/cli @capacitor/android
+      else
+        npm install
+      fi
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
+  - name: Ensure Capacitor config exists
+    run: |
+      if [ ! -f capacitor.config.json ]; then
+        cat << 'EOF' > capacitor.config.json
+      {
+        "appId": "com.sajat.lufipuzzle",
+        "appName": "LufiPuzzle",
+        "webDir": "www"
+      }
+      EOF
+      fi
 
-      - name: Setup Java 21 (Temurin)
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: 21
+  - name: Add Android platform if missing
+    run: |
+      if [ ! -d android ]; then
+        npx cap add android
+      fi
 
-      - name: Install dependencies (Capacitor)
-        run: |
-          if [ ! -f package.json ]; then
-            npm init -y
-            npm install @capacitor/core @capacitor/cli @capacitor/android
-          else
-            npm install
-          fi
+  - name: Sync web assets (including 200 levels) to Android
+    run: npx cap sync android
 
-      - name: Ensure Capacitor config exists
-        run: |
-          if [ ! -f capacitor.config.json ]; then
-            cat << 'EOF' > capacitor.config.json
-          {
-            "appId": "com.sajat.lufipuzzle",
-            "appName": "LufiPuzzle",
-            "webDir": "www"
-          }
-          EOF
-          fi
+  - name: Build Debug APK
+    working-directory: android
+    run: |
+      chmod +x gradlew
+      ./gradlew assembleDebug
 
-      - name: Add Android platform if missing
-        run: |
-          if [ ! -d android ]; then
-            npx cap add android
-          fi
-
-      - name: Sync web assets (including 200 levels) to Android
-        run: npx cap sync android
-
-      - name: Build Debug APK
-        working-directory: android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: lufi-puzzle-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          retention-days: 30
+  - name: Upload APK artifact
+    uses: actions/upload-artifact@v7
+    with:
+      name: lufi-puzzle-debug-apk
+      path: android/app/build/outputs/apk/debug/app-debug.apk
+      retention-days: 30
